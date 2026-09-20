@@ -1,29 +1,65 @@
-import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { BrowserRouter, NavLink, Routes, Route, Link } from "react-router-dom";
+import { Plus, ShieldCheck } from "lucide-react";
 import Dashboard from "./pages/Dashboard";
 import NewTest from "./pages/NewTest";
 import SessionResults from "./pages/SessionResults";
 import Compare from "./pages/Compare";
 
+const navLinks = [
+  { to: "/", label: "Dashboard", end: true },
+  { to: "/new", label: "New Investigation" },
+  { to: "/compare", label: "Compare" },
+];
+
+function Navigation({ mobile = false }: { mobile?: boolean }) {
+  return (
+    <nav className={mobile ? "mobile-nav" : "nav-links"} aria-label={mobile ? "Mobile navigation" : "Primary navigation"}>
+      {navLinks.map(({ to, label, end }) => (
+        <NavLink
+          key={to}
+          end={end}
+          to={to}
+          className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+        >
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-slate-50 text-slate-900">
-        <header className="border-b border-slate-200 bg-white sticky top-0 z-10">
-          <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-6">
-            <Link to="/" className="font-semibold tracking-tight flex items-center gap-2">
-              <span className="w-6 h-6 rounded bg-slate-900 text-white grid place-items-center text-xs font-bold">
-                UA
+      <div className="app-shell">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <Link to="/" className="brand" aria-label="UX Autopsy dashboard">
+              <span className="brand-mark">UA</span>
+              <span>
+                UX Autopsy
+                <small>AI UX intelligence</small>
               </span>
-              UX Autopsy
             </Link>
-            <nav className="text-sm text-slate-600 flex gap-4 ml-auto">
-              <Link to="/" className="hover:text-slate-900">Dashboard</Link>
-              <Link to="/new" className="hover:text-slate-900">New Test</Link>
-              <Link to="/compare" className="hover:text-slate-900">Compare</Link>
-            </nav>
+
+            <Navigation />
+
+            <div className="topbar-actions">
+              <span className="provider-inline badge badge-neutral">
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-300" aria-hidden="true" />
+                Evidence-led testing
+              </span>
+              <Link to="/new" className="btn-primary">
+                <Plus size={16} aria-hidden="true" />
+                New Investigation
+              </Link>
+            </div>
+
+            <Navigation mobile />
           </div>
         </header>
-        <main className="max-w-6xl mx-auto px-4 py-8">
+
+        <main className="page page-enter">
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/new" element={<NewTest />} />
@@ -31,6 +67,21 @@ export default function App() {
             <Route path="/compare" element={<Compare />} />
           </Routes>
         </main>
+
+        <footer className="app-footer">
+          <div className="app-footer-inner">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-slate-300">UX Autopsy v1.5</span>
+              <span>·</span>
+              <span>Autonomous synthetic user testing with deterministic evidence</span>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-slate-500">
+              <span>Constrained Playwright automation</span>
+              <span>·</span>
+              <span>No hallucinated metrics</span>
+            </div>
+          </div>
+        </footer>
       </div>
     </BrowserRouter>
   );

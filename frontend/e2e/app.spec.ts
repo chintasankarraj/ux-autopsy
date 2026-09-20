@@ -1,23 +1,15 @@
 import { test, expect } from "@playwright/test";
 
-test("dashboard loads", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("WHY");
+test.beforeEach(async ({ page }) => { page.on("pageerror", error => { throw error; }); });
+test("dashboard and launch form load", async ({ page }) => {
+  await page.goto("/"); await expect(page.getByRole("heading", { level: 1 })).toContainText("Know where users struggle");
+  await page.getByRole("link", { name: /new investigation/i }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Test a real user path");
+  await expect(page.getByLabel("Website URL")).toBeVisible();
+  await expect(page.getByLabel("What should the agent accomplish?")).toBeVisible();
 });
-
-test("create and complete a demo test end-to-end", async ({ page }) => {
-  test.setTimeout(180_000);
-  await page.goto("/new?demo=1");
-  await page.getByRole("button", { name: "Start UX Test" }).click();
-  await page.waitForURL(/\/sessions\//, { timeout: 150_000 });
-  await expect(page.getByText("UX Score", { exact: true })).toBeVisible();
-  await expect(page.getByText("Action Timeline")).toBeVisible();
-
-  // Friction points render evidence + a "Why did this happen?" panel when
-  // the session produced any, and the timeline shows persisted screenshots.
-  const whyButtons = page.getByRole("button", { name: "Why did this happen?" });
-  if (await whyButtons.count() > 0) {
-    await whyButtons.first().click();
-    await expect(page.getByText("Observed behavior:")).toBeVisible();
-  }
+test("demo investigation exposes evidence-led results", async ({ page }) => {
+  test.setTimeout(180_000); await page.goto("/new?demo=1"); await page.getByRole("button", { name: /start investigation/i }).click();
+  await page.waitForURL(/\/sessions\//, { timeout: 150_000 }); await expect(page.getByText("UX health score")).toBeVisible(); await expect(page.getByText("Investigation timeline")).toBeVisible(); await expect(page.getByText(/Recorded findings/)).toBeVisible();
 });
+test("compare page loads", async ({ page }) => { await page.goto("/compare"); await expect(page.getByRole("heading", { level: 1 })).toContainText("Compare recorded experiences"); });

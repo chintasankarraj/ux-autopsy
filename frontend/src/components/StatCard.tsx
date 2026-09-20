@@ -6,21 +6,35 @@ export default function StatCard({
   label,
   value,
   tone = "default",
+  description,
 }: {
   icon?: LucideIcon;
   label: string;
   value: ReactNode;
-  tone?: "default" | "success" | "danger";
+  tone?: "default" | "success" | "danger" | "warning";
+  description?: string;
 }) {
   const toneClass =
-    tone === "success" ? "bg-emerald-50 border-emerald-200"
-    : tone === "danger" ? "bg-red-50 border-red-200"
-    : "bg-white border-slate-200";
+    tone === "success"
+      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
+      : tone === "danger"
+      ? "border-rose-500/25 bg-rose-500/10 text-rose-400"
+      : tone === "warning"
+      ? "border-amber-500/25 bg-amber-500/10 text-amber-400"
+      : "border-slate-700/60 bg-slate-900/55 text-teal-300";
+
   return (
-    <div className={`rounded-xl p-4 border ${toneClass}`}>
-      {Icon && <Icon className="w-4 h-4 text-slate-400 mb-2" aria-hidden="true" />}
-      <div className="text-2xl font-semibold">{value}</div>
-      <div className="text-sm text-slate-500">{label}</div>
+    <div className="surface-card p-5 border border-slate-700/60 bg-slate-900/50">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{label}</span>
+        {Icon && (
+          <span className={`w-7 h-7 rounded-lg grid place-items-center ${toneClass}`}>
+            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+          </span>
+        )}
+      </div>
+      <div className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-100">{value}</div>
+      {description && <div className="text-xs text-slate-500 mt-1">{description}</div>}
     </div>
   );
 }
