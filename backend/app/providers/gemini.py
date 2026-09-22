@@ -56,7 +56,10 @@ class GeminiProvider(LLMProvider):
         )
         for _ in range(2):
             try:
-                text = self.model.generate_content(prompt).text
+                text = self.model.generate_content(
+                    prompt,
+                    request_options={"timeout": 35.0},
+                ).text
                 data = parse_agent_action(text, ALLOWED_ACTIONS)
                 if data.get("action") in ("click", "type") and data.get("target") not in element_map:
                     data = {"action": "wait", "reason": "Target not found; re-observing.",
@@ -68,9 +71,13 @@ class GeminiProvider(LLMProvider):
 
     def autopsy(self, summary, friction, score):
         try:
-            text = self.model.generate_content(AUTOPSY_PROMPT.format(
-                summary=json.dumps(summary), friction=json.dumps(friction),
-                score=json.dumps(score))).text
+            text = self.model.generate_content(
+                AUTOPSY_PROMPT.format(
+                    summary=json.dumps(summary), friction=json.dumps(friction),
+                    score=json.dumps(score),
+                ),
+                request_options={"timeout": 45.0},
+            ).text
             data = _parse_autopsy_json(text)
             if "executive_summary" in data and "root_causes" in data:
                 data["provider_used"] = "gemini"
