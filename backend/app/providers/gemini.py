@@ -32,6 +32,25 @@ differently. Use hedged language ("likely", "possible", "evidence suggests").
 Distinguish observation from inference."""
 
 
+try:
+    from google.api_core.exceptions import ResourceExhausted, DeadlineExceeded
+except ImportError:
+    ResourceExhausted = None  # type: ignore[assignment,misc]
+    DeadlineExceeded = None  # type: ignore[assignment,misc]
+
+
+def _is_resource_exhausted(e: Exception) -> bool:
+    if ResourceExhausted is not None and isinstance(e, ResourceExhausted):
+        return True
+    return type(e).__name__ == "ResourceExhausted" or "429" in str(e)
+
+
+def _is_timeout(e: Exception) -> bool:
+    if DeadlineExceeded is not None and isinstance(e, DeadlineExceeded):
+        return True
+    return type(e).__name__ == "DeadlineExceeded" or isinstance(e, TimeoutError) or "504" in str(e)
+
+
 class GeminiProvider(LLMProvider):
     name = "gemini"
 
@@ -54,20 +73,38 @@ class GeminiProvider(LLMProvider):
             completion_hint=completion_hint or "No strong evidence yet that the task's end "
                                                 "state has been reached.",
         )
+        last_failure_reason = "LLM output invalid; safe fallback."
         for _ in range(2):
             try:
                 text = self.model.generate_content(
                     prompt,
                     request_options={"timeout": 35.0},
                 ).text
-                data = parse_agent_action(text, ALLOWED_ACTIONS)
-                if data.get("action") in ("click", "type") and data.get("target") not in element_map:
-                    data = {"action": "wait", "reason": "Target not found; re-observing.",
-                            "confidence": 0.1}
-                return data
-            except Exception:
+            except Exception as e:
+                if _is_resource_exhausted(e):
+                    return {
+                        "action": "fail",
+                        "reason": "Gemini API quota exhausted.",
+                        "confidence": 0.1,
+                    }
+                if _is_timeout(e):
+                    last_failure_reason = "Gemini API request timed out."
+                else:
+                    last_failure_reason = "Gemini API request failed."
                 continue
-        return {"action": "wait", "reason": "LLM output invalid; safe fallback.", "confidence": 0.1}
+
+            try:
+                data = parse_agent_action(text, ALLOWED_ACTIONS)
+            except Exception:
+                last_failure_reason = "LLM output invalid; safe fallback."
+                continue
+
+            if data.get("action") in ("click", "type") and data.get("target") not in element_map:
+                data = {"action": "wait", "reason": "Target not found; re-observing.",
+                        "confidence": 0.1}
+            return data
+
+        return {"action": "wait", "reason": last_failure_reason, "confidence": 0.1}
 
     def autopsy(self, summary, friction, score):
         try:

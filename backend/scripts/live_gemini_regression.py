@@ -153,10 +153,23 @@ def main() -> None:
     parser_failures = sum(
         1 for e in events if (e.get("reason") or "") == "LLM output invalid; safe fallback."
     )
+    quota_failures = sum(
+        1 for e in events if (e.get("reason") or "") == "Gemini API quota exhausted."
+    )
+    timeout_failures = sum(
+        1 for e in events if (e.get("reason") or "") == "Gemini API request timed out."
+    )
+    api_failures = sum(
+        1 for e in events if (e.get("reason") or "") == "Gemini API request failed."
+    )
 
     print("\n--- Session ---")
     print(json.dumps(s, indent=2))
-    print(f"\n--- Events: {len(events)} total, {parser_failures} parser-fallback ---")
+    print(
+        f"\n--- Events: {len(events)} total, {parser_failures} parser-fallback, "
+        f"{quota_failures} quota-fallback, {timeout_failures} timeout-fallback, "
+        f"{api_failures} api-fallback ---"
+    )
     # Per-event timing breakdown — makes an unexplained gap directly visible
     # (e.g. a large ts_ms delta not accounted for by decide_ms/observe_ms)
     # without needing to manually diff raw timestamps after the fact.

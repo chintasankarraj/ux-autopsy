@@ -9,7 +9,7 @@ These tests verify that:
 """
 import json
 from unittest.mock import MagicMock
-from google.api_core.exceptions import DeadlineExceeded
+from google.api_core.exceptions import DeadlineExceeded, ResourceExhausted
 
 from backend.app.providers.gemini import GeminiProvider
 
@@ -56,6 +56,96 @@ def test_decide_passes_bounded_request_timeout():
     assert kwargs["request_options"] == {"timeout": 35.0}
 
 
+def test_decide_resource_exhausted_fails_fast_with_quota_provenance():
+    provider, mock_model = _make_gemini_provider()
+    mock_model.generate_content.side_effect = ResourceExhausted(
+        "429 Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests"
+    )
+
+    action = provider.decide(
+        obs={"elements": [{"id": "link_01", "kind": "link", "text": "Test"}]},
+        task="Find a laptop",
+        persona="Confused Beginner",
+        history=[],
+        element_map={"link_01": MagicMock()},
+    )
+
+    assert action == {
+        "action": "fail",
+        "reason": "Gemini API quota exhausted.",
+        "confidence": 0.1,
+    }
+    # Fails fast on terminal quota exhaustion: exactly ONE API attempt, no retry
+    assert mock_model.generate_content.call_count == 1
+    _, kwargs = mock_model.generate_content.call_args
+    assert kwargs["request_options"] == {"timeout": 35.0}
+
+
+def test_decide_timeout_deadline_exceeded_returns_timeout_provenance():
+    provider, mock_model = _make_gemini_provider()
+    mock_model.generate_content.side_effect = DeadlineExceeded("504 Deadline Exceeded: request timed out")
+
+    action = provider.decide(
+        obs={"elements": [{"id": "link_01", "kind": "link", "text": "Test"}]},
+        task="Find a laptop",
+        persona="Confused Beginner",
+        history=[],
+        element_map={"link_01": MagicMock()},
+    )
+
+    assert action == {
+        "action": "wait",
+        "reason": "Gemini API request timed out.",
+        "confidence": 0.1,
+    }
+    # It attempts up to 2 times before falling back
+    assert mock_model.generate_content.call_count == 2
+    for call in mock_model.generate_content.call_args_list:
+        assert call.kwargs.get("request_options") == {"timeout": 35.0}
+
+
+def test_decide_generic_api_exception_returns_api_failed_provenance():
+    provider, mock_model = _make_gemini_provider()
+    mock_model.generate_content.side_effect = RuntimeError("500 Internal Server Error")
+
+    action = provider.decide(
+        obs={"elements": [{"id": "link_01", "kind": "link", "text": "Test"}]},
+        task="Find a laptop",
+        persona="Confused Beginner",
+        history=[],
+        element_map={"link_01": MagicMock()},
+    )
+
+    assert action == {
+        "action": "wait",
+        "reason": "Gemini API request failed.",
+        "confidence": 0.1,
+    }
+    assert mock_model.generate_content.call_count == 2
+    for call in mock_model.generate_content.call_args_list:
+        assert call.kwargs.get("request_options") == {"timeout": 35.0}
+
+
+def test_decide_malformed_response_returns_llm_invalid_fallback():
+    provider, mock_model = _make_gemini_provider()
+    mock_model.generate_content.return_value = MagicMock(text="not json at all")
+
+    action = provider.decide(
+        obs={"elements": [{"id": "link_01", "kind": "link", "text": "Test"}]},
+        task="Find a laptop",
+        persona="Confused Beginner",
+        history=[],
+        element_map={"link_01": MagicMock()},
+    )
+
+    assert action == {
+        "action": "wait",
+        "reason": "LLM output invalid; safe fallback.",
+        "confidence": 0.1,
+    }
+    assert mock_model.generate_content.call_count == 2
+
+
 def test_autopsy_passes_bounded_request_timeout():
     provider, mock_model = _make_gemini_provider()
     mock_model.generate_content.return_value = MagicMock(
@@ -71,29 +161,6 @@ def test_autopsy_passes_bounded_request_timeout():
     _, kwargs = mock_model.generate_content.call_args
     assert "request_options" in kwargs
     assert kwargs["request_options"] == {"timeout": 45.0}
-
-
-def test_decide_timeout_deadline_exceeded_returns_safe_fallback():
-    provider, mock_model = _make_gemini_provider()
-    mock_model.generate_content.side_effect = DeadlineExceeded("504 Deadline Exceeded: request timed out")
-
-    action = provider.decide(
-        obs={"elements": [{"id": "link_01", "kind": "link", "text": "Test"}]},
-        task="Find a laptop",
-        persona="Confused Beginner",
-        history=[],
-        element_map={"link_01": MagicMock()},
-    )
-
-    assert action == {
-        "action": "wait",
-        "reason": "LLM output invalid; safe fallback.",
-        "confidence": 0.1,
-    }
-    # It attempts up to 2 times before falling back
-    assert mock_model.generate_content.call_count == 2
-    for call in mock_model.generate_content.call_args_list:
-        assert call.kwargs.get("request_options") == {"timeout": 35.0}
 
 
 def test_autopsy_timeout_deadline_exceeded_falls_back_to_mock_with_provenance():
