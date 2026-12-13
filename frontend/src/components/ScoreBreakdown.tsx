@@ -1,4 +1,11 @@
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+import { BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+
+function barColor(value: number) {
+  if (value >= 85) return "#34d399";
+  if (value >= 70) return "#2dd4bf";
+  if (value >= 50) return "#fbbf24";
+  return "#fb7185";
+}
 
 interface ScoreBreakdownProps {
   bd: {
@@ -12,6 +19,8 @@ interface ScoreBreakdownProps {
 }
 
 export default function ScoreBreakdownView({ bd }: ScoreBreakdownProps) {
+  const isReducedMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   const data = [
     { name: "Completion", value: bd.completed, desc: "Goal achievement weight (40%)" },
     { name: "Efficiency", value: bd.efficiency, desc: "Direct path vs excess actions (20%)" },
@@ -21,7 +30,7 @@ export default function ScoreBreakdownView({ bd }: ScoreBreakdownProps) {
   ];
 
   return (
-    <div className="surface-card p-6">
+    <div className="surface-card p-6 border border-slate-800/80 backdrop-blur-md">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
         <div>
           <p className="eyebrow">Deterministic Scoring Model</p>
@@ -31,9 +40,9 @@ export default function ScoreBreakdownView({ bd }: ScoreBreakdownProps) {
           </p>
         </div>
         <div className="text-right">
-          <span className="text-xs uppercase tracking-wider text-slate-400 block">Overall Score</span>
-          <span className="text-2xl font-bold text-teal-300">{bd.ux_score}</span>
-          <span className="text-xs text-slate-500 font-normal"> / 100</span>
+          <span className="text-xs uppercase tracking-wider text-slate-400 block font-mono">Overall Score</span>
+          <span className="text-3xl font-black text-teal-300 font-mono" data-testid="breakdown-overall-score">{bd.ux_score}</span>
+          <span className="text-xs text-slate-500 font-mono font-normal"> / 100</span>
         </div>
       </div>
 
@@ -56,20 +65,36 @@ export default function ScoreBreakdownView({ bd }: ScoreBreakdownProps) {
                 borderRadius: "8px",
                 color: "#f8fafc",
                 fontSize: "12px",
+                fontFamily: "monospace",
               }}
               formatter={(val: number) => [`${val}/100`, "Score"]}
             />
             <ReferenceLine x={70} stroke="#475569" strokeDasharray="4 4" label={{ value: "Target (70)", fill: "#94a3b8", fontSize: 10 }} />
-            <Bar dataKey="value" fill="#2dd4bf" radius={[0, 6, 6, 0]} barSize={20} />
+            <Bar
+              dataKey="value"
+              radius={[0, 6, 6, 0]}
+              barSize={20}
+              isAnimationActive={!isReducedMotion}
+              animationDuration={700}
+              animationEasing="ease-out"
+            >
+              {data.map(entry => (
+                <Cell key={entry.name} fill={barColor(entry.value)} />
+              ))}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4 pt-4 border-t border-slate-700/50">
-        {data.map(item => (
-          <div key={item.name} className="text-center p-2 rounded-lg bg-slate-900/40">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4 pt-4 border-t border-slate-800">
+        {data.map((item, idx) => (
+          <div
+            key={item.name}
+            style={{ animationDelay: `${idx * 60}ms` }}
+            className="text-center p-2.5 rounded-lg bg-slate-950/40 border border-slate-800/60 forensic-entry"
+          >
             <span className="text-xs text-slate-400 block font-medium">{item.name}</span>
-            <span className="text-base font-bold text-slate-100">{item.value}</span>
+            <span className="text-lg font-bold text-slate-100 font-mono">{item.value}</span>
             <span className="text-[10px] text-slate-500 block truncate">{item.desc}</span>
           </div>
         ))}

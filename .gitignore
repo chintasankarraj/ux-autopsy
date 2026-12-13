@@ -10,6 +10,9 @@ dist/
 .pytest_cache/
 test-results/
 playwright-report/
+visual_qa/
+visual_qa_v1.6.1/
+visual_qa_v1.7/
 data/
 *.tsbuildinfo
 *.log

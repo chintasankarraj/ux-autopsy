@@ -183,33 +183,23 @@ There is exactly one intentional path to a real Gemini API call in this repo's t
 
 | Suite | Result |
 |---|---|
-| `pytest` (backend unit + API tests) | **72 passed** |
+| `pytest` (backend unit + real-server API integration tests) | **79 passed** |
 | `pyright` (backend type-check) | clean — 0 errors, 0 warnings, 0 informations |
-| `tsc -b` (frontend type-check) | clean |
-| `npx playwright test` (frontend E2E) | **2 passed** |
-| v1.3.2 Playwright observation stall (previously ~181s) | **live-validated as fixed** — real Gemini live runs since the fix complete in under 90s total |
-| v1.4 dialog/completion evidence — **live** validation | **currently inconclusive** |
+| `npm run typecheck` (`tsc -b`) & `npm run build` (`vite build`) | clean — production bundle built |
+| `npx playwright test` (frontend E2E + visual review) | **4 passed** (3 in `app.spec.ts`, 1 in `visual-review.spec.ts`) |
+| v1.3.2 Playwright observation stall (previously ~181s) | **live-validated as fixed** — no recurrence in live runs |
+| Gemini bounded request timeouts (35s decide / 45s autopsy) & quota fast-fail | **tested & verified** (`test_gemini_provider.py`, 7/7) |
+| v1.4 dialog/completion evidence — **live** validation | **pending available non-exhausted Gemini quota** |
 
-All four automated suites above run against the deterministic mock provider and never make a real Gemini call, even on a machine configured for real Gemini (see `backend/tests/conftest.py` and `frontend/playwright.config.ts` — both force `LLM_PROVIDER=mock` for their own process regardless of `.env`).
+All automated suites above run against the deterministic mock provider and never make a real Gemini call, even on a machine configured for real Gemini (see `backend/tests/conftest.py` and `frontend/playwright.config.ts` — both force `LLM_PROVIDER=mock` for their own process regardless of `.env`).
 
-**Be clear about what "inconclusive" means here:** the most recent live Gemini regression runs against `https://www.demoblaze.com/` returned `429 ResourceExhausted` (the free-tier daily quota) on effectively every decision, before the agent could ever reach a real click. This means the new `DIALOG` evidence added in v1.4 has been verified by unit/integration tests against local fixtures (no live API, no live site) — see [UX Autopsy v1.4](#ux-autopsy-v14) — but **not yet against a real, successful live Gemini session end-to-end**. This is a stated quota limitation, not a claimed pass and not a known defect. Re-running `backend/scripts/live_gemini_regression.py` once quota is available is the natural next step, and this README will be updated once that run succeeds.
+**Live Gemini note:** Bounded `request_options` timeouts (`35.0s` in `decide()`, `45.0s` in `autopsy()`) and immediate `ResourceExhausted` fast-fail prevent multi-minute SDK retry hangs when upstream throttling occurs, while local fixtures (`test_dialog_evidence.py`) verify `DIALOG` capture end-to-end. Full live DemoBlaze completion with `DIALOG` evidence remains ready to validate whenever a key with available quota is used via `backend/scripts/live_gemini_regression.py`.
 
-## UX Autopsy v1.4
+## UX Autopsy v1.7 (Forensic Glass & Motion Layer) & Recent Releases
 
-v1.4 strengthens the evidence used to decide a task is actually complete.
-
-**Problem:** the v1.3.2 baseline showed a model-issued `finish` trusted right after a successful "Add to cart" click, backed only by a page-text keyword match (the word "cart") — DemoBlaze's nav bar makes that keyword permanently true regardless of whether anything was actually added, so it's weaker evidence than it looks.
-
-**What changed:**
-
-- `capture_dialogs()` (`agents/agent.py`) — a generic Playwright dialog listener that records each native browser dialog's type and message, then dismisses it, preserving the exact auto-dismiss behavior Playwright already applies with no listener registered. **The dialog never blocks the agent.**
-- `dialog_completion_evidence()` (`agents/completion.py`) — relevance-gated evidence derived purely from keyword overlap between a captured dialog's text and the task's own words (via a small, site-agnostic prefix-match helper for simple inflections like add/added). A dialog only ever reflects the single action that just ran, so — unlike the persistent page-text check — it can't be fooled by a permanently-true nav-bar keyword.
-- The dialog hint feeds into the **same** `completion_hint` channel the existing `completion_evidence()` already used. `evaluate_completion()`'s existing two-consecutive-signal safety net applies unchanged, and a model-issued `finish` remains trusted unconditionally, exactly as before — this only gives the model (and the safety net) better evidence, it never gates or blocks completion.
-- Each captured dialog also becomes its own `DIALOG` timeline event, using only existing `events` table columns — no schema migration, no frontend change required (the timeline already renders unknown event types generically).
-- **8 new tests** (`backend/tests/test_dialog_evidence.py`) cover: real dialog capture without blocking, relevant vs. irrelevant dialog text, no-dialog behavior, the "finish is trusted unconditionally" boundary at the executor layer, and two full local-fixture sessions (Mock provider, no Gemini, no live site) proving the `DIALOG` event is DB-schema-compatible end to end.
-- **The existing completion-trust boundary is unchanged**: `completion_evidence()` and `evaluate_completion()` themselves were not modified — this is additive evidence, not a new decision path.
-
-This is exactly the kind of change this repository tries to make legible: the fix is narrow, tested against local fixtures, and its live-world validation status is reported honestly (see [Current Validation](#current-validation)) rather than assumed from the code alone.
+- **v1.7 (Forensic Glass & Motion Layer):** Introduces pre-flight harness initialization checks, live investigation state beacons (`OBSERVING DOM`, `DECIDING ACTION`, `EXECUTING STEP`, `AWAITING PAGE`, `COMPLETED`, `FAILED`), `AnimatedScore` / `AnimatedNumber` transitions with E2E settlement attributes, staggered `.forensic-entry` reveals, Fix First remediation callout, keyboard-accessible timeline screenshot lightbox modal, `CopyButton` helpers, and full `prefers-reduced-motion` support across Dashboard, Investigation Wizard, Running Console, Session Results, and Compare pages (`e2e/visual-review.spec.ts`).
+- **Gemini Resilience Hardening:** Enforces bounded request timeouts (`35.0s` decide / `45.0s` autopsy) and immediate fail-fast handling on `429 ResourceExhausted` errors (`backend/app/providers/gemini.py`), surfaced distinctly in `live_gemini_regression.py`.
+- **v1.4 (Dialog & Completion Evidence):** Captures native browser dialogs via `capture_dialogs()` (`agents/agent.py`), feeds relevance-checked dialog signals into `completion_hint` (`agents/completion.py`), and logs `DIALOG` timeline events.
 
 ## Screenshots
 
@@ -308,14 +298,15 @@ pytest -v
 # Backend type-check (optional; pip install pyright first)
 pyright
 
-# Frontend type-check
+# Frontend type-check & production build
 cd frontend
-npx tsc -b
+npm run typecheck
+npm run build
 
 # Frontend E2E (Playwright manages its own backend + frontend for this run — don't pre-start either)
 cd frontend
 npx playwright install chromium
-npx playwright test
+npm run test:e2e
 ```
 
 ## Environment Variables
@@ -332,10 +323,47 @@ Copy `.env.example` to `.env` in the project root and adjust as needed.
 | `MAX_NAVIGATIONS` | `10` | Hard cap on page navigations per session. |
 | `ACTION_TIMEOUT_MS` | `8000` | Per-action Playwright timeout. |
 | `BROWSER_HEADLESS` | `true` | Set to `false` to watch the browser during a session (debugging only). |
-| `PORT` | `8000` | Advanced — only needed on a non-default host/port. |
-| `DEMO_SITE_URL` | (derived) | Advanced — only needed on a non-default host/port. |
+| `PORT` | `8000` | Port to listen on. |
+| `DEMO_SITE_URL` | (derived) | Override built-in demo target URL on custom hosts/ports. |
+| `UX_AUTOPSY_DATA_DIR` | `backend/data` | Persistent directory for SQLite (`ux_autopsy.db`). |
+| `SCREENSHOTS_DIR` | `screenshots` | Directory where step screenshots are written and served. |
+| `FRONTEND_DIST_DIR` | `frontend/dist` | Built static SPA served by FastAPI in production when present. |
+| `MAX_CONCURRENT_SESSIONS` | `2` | Maximum simultaneous Chromium automation workers. |
+| `MAX_QUEUED_SESSIONS` | `10` | Maximum queued investigations before returning HTTP `429`. |
+| `RATE_LIMIT_PER_MINUTE` | `15` | Per-IP rate limit on session creation/retests (`0` disables). |
+| `ALLOW_PRIVATE_URLS` | `false` | Block private/loopback/metadata IPs (`false` recommended in production). |
+| `CORS_ORIGINS` | `*` | Comma-separated allowed CORS origins. |
 
 `.env` is gitignored; only `.env.example` (with placeholder values) is committed.
+
+## Production Deployment
+
+UX Autopsy ships with a multi-stage [`Dockerfile`](Dockerfile), [`railway.toml`](railway.toml), [`docker-compose.yml`](docker-compose.yml), and [`render.yaml`](render.yaml) so a single container builds the React frontend and serves both the SPA and FastAPI/Playwright backend on one port.
+
+### Option 1: Railway (Recommended)
+
+1. Push the repository to GitHub (`railway.toml` configures the Dockerfile build, `/api/health` readiness check, and `ON_FAILURE` restarts automatically).
+2. In Railway, create **New Project → Deploy from GitHub repo** and select this repository.
+3. Attach a persistent **Volume** mounted at `/data` (so SQLite sessions in `/data/ux_autopsy.db` and step PNGs in `/data/screenshots` persist across deploys).
+4. Under **Networking**, click **Generate Domain**, and under **Variables**, optionally add `GEMINI_API_KEY` (if omitted, `LLM_PROVIDER=auto` runs in deterministic Demo Mode) and `CORS_ORIGINS` set to your generated Railway URL.
+
+### Option 2: Docker / Docker Compose (Local or VPS)
+
+```bash
+# Build & run locally with persistent /data volume
+docker compose up --build -d
+
+# Check health
+curl http://localhost:8000/api/health
+```
+
+To enable Gemini live mode in production instead of Demo Mode, pass `GEMINI_API_KEY=<your-key>` and `LLM_PROVIDER=auto` (or `gemini`) in your environment or secrets manager.
+
+### Option 3: Render (Blueprint)
+
+1. Push the repository to GitHub.
+2. Create a new **Blueprint** in Render pointing at the repository (`render.yaml` configures Docker runtime, persistent `/data` disk, `/api/health` check, SSRF guardrails, and bounded worker concurrency).
+3. Optionally set `GEMINI_API_KEY` in Render environment variables (omit to run in zero-quota public Demo Mode).
 
 ## Engineering Highlights
 
@@ -351,26 +379,21 @@ Copy `.env.example` to `.env` in the project root and adjust as needed.
 
 ## Limitations
 
-- SQLite with a single global writer lock is appropriate for local/demo use, not concurrent production traffic.
-- Gemini live mode depends on an external API and, on the free tier, a low daily request quota (observed: 20 requests/day per project/model) — a single test session can exhaust it, after which the app correctly falls back to `wait`/safe behavior rather than crashing, but no further real Gemini decisions are possible until quota resets.
+- SQLite with WAL mode and serialized writes is suitable for single-instance public deployments (Postgres migration remains on the roadmap for multi-instance horizontal scaling).
+- Gemini live mode depends on an external API and, on the free tier, a low daily request quota (observed: 20 requests/day per project/model) — a single test session can exhaust it, after which the app fails fast and falls back safely rather than crashing.
 - **v1.4's live dialog/completion validation remains pending** due to that external quota limitation — see [Current Validation](#current-validation). It is verified against local test fixtures, not yet against a live, successful Gemini session.
 - No independent cart/end-state verification — the agent trusts its own completion evidence (page text and/or dialog) rather than navigating away to independently confirm the end state (e.g. opening the cart page to verify an item is actually there).
 - The mock provider's persona-differentiated behavior is tuned specifically against the bundled PixelMart demo site's markup; it won't reproduce the same nuanced, persona-specific behavior against an arbitrary real website (the Gemini path handles arbitrary sites; the mock path is a demo, not a general-purpose agent).
-- No authentication or authorization — this is a local developer/demo tool, not intended to be exposed publicly as-is.
-- URL validation is intentionally minimal (scheme + host present); this is a local UX-testing tool, not a hardened public-facing scanner.
+- No user accounts/authentication — public deployments operate as a shared workspace with SSRF blocking, per-IP rate limiting, bounded Chromium worker concurrency, and security headers enabled by default.
 
 ## Roadmap
 
-Future work, not yet implemented:
+Future enhancements:
 
 - Richer, cross-site completion verification (e.g. independently confirming a cart/order end-state rather than relying solely on page-text/dialog evidence).
-- A persistent, multi-user backend (Postgres or similar) in place of local SQLite.
-- Authentication and authorization.
-- Richer analytics and historical UX comparison across many sessions.
+- Optional multi-instance database backend (Postgres) + user authentication/workspaces.
 - Support for additional LLM providers beyond Gemini.
-- Automated report export (PDF/shareable link).
-- An automated CI regression suite (the current mock-isolated suites are run locally/manually).
-- A production deployment target — none currently exists.
+- Automated PDF report export & GitHub Actions CI workflow.
 
 ## License
 

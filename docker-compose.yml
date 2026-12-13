@@ -1,0 +1,25 @@
+services:
+  ux-autopsy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      LLM_PROVIDER: "${LLM_PROVIDER:-auto}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-1.5-flash}"
+      UX_AUTOPSY_DATA_DIR: "/data"
+      SCREENSHOTS_DIR: "/data/screenshots"
+      MAX_CONCURRENT_SESSIONS: "${MAX_CONCURRENT_SESSIONS:-2}"
+      MAX_QUEUED_SESSIONS: "${MAX_QUEUED_SESSIONS:-10}"
+      RATE_LIMIT_PER_MINUTE: "${RATE_LIMIT_PER_MINUTE:-15}"
+      ALLOW_PRIVATE_URLS: "false"
+      CORS_ORIGINS: "${CORS_ORIGINS:-*}"
+    volumes:
+      - ux_autopsy_data:/data
+    restart: unless-stopped
+
+volumes:
+  ux_autopsy_data:

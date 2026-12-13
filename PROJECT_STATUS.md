@@ -1,14 +1,26 @@
 # PROJECT_STATUS
 
-Last updated: 2026-09-05
+Last updated: 2026-12-12
 
 ## Status at a glance
 
-- **Version:** v1.4
-- **Code status:** implemented, tested, committed, pushed
-- **Current commit:** `7b6055f` — "feat: strengthen completion evidence" (branch `master`, `origin/master` synchronized)
-- **Test status:** 72/72 pytest passed · pyright clean (0/0/0) · frontend TypeScript clean · Playwright E2E 2/2 passed
-- **Live Gemini status:** inconclusive — the free-tier daily quota (`generate_content_free_tier_requests`, limit 20/day/project/model) returned `429 ResourceExhausted` on every decision across three separate live-regression attempts (2026-09-05), before genuine model decisions could be produced. **This is a stated external-quota limitation, not an application failure or code defect** — the safe-fallback contract itself was exercised correctly each time (session completed cleanly via `ABANDONMENT`, no crash, no false completion).
+- **Version:** v1.7 (Forensic Glass & Motion Layer)
+- **Code status:** implemented and verified across backend & frontend suites
+- **Test status:** 79/79 pytest passed · pyright clean (0/0/0) · frontend TypeScript & production build clean · Playwright E2E 4/4 passed (`app.spec.ts` + `visual-review.spec.ts`)
+- **Live Gemini status:** bounded timeouts (`35.0s` decide / `45.0s` autopsy) and `429 ResourceExhausted` fail-fast verified (`test_gemini_provider.py`); live DemoBlaze run `2affc54dd25d` verified timeout fallback/provenance cleanly without hanging, while full multi-step live completion with `DIALOG` evidence depends on available non-exhausted Gemini quota.
+
+## v1.5 – v1.7 Summary (Frontend Redesign, Forensic Glass & Motion Layer, Gemini Hardening)
+
+- **Gemini Timeout & Quota Fail-Fast (`17695ab`, `4efc2e4`):** Added `request_options={"timeout": 35.0}` in `GeminiProvider.decide()` and `request_options={"timeout": 45.0}` in `GeminiProvider.autopsy()`, plus immediate fail-fast `action: "fail"` on `429 ResourceExhausted` so sessions never block for 500s on SDK retries. Covered by 7 unit tests in `backend/tests/test_gemini_provider.py`.
+- **Real-Server API Integration (`91a1786`):** Updated `backend/tests/test_api.py` with an ephemeral Uvicorn `live_server` fixture so Playwright runs end-to-end against a real server during pytest.
+- **v1.5 – v1.7 Frontend (`6cce601` + Forensic Glass & Motion Layer):**
+  - Redesigned dark-glass Command Center UI (`App.tsx`, `Dashboard.tsx`, `NewTest.tsx`, `RunningTest.tsx`, `SessionResults.tsx`, `Compare.tsx`, `Timeline.tsx`, `FrictionList.tsx`, `ScoreBreakdown.tsx`, `StatCard.tsx`, `ui.tsx`, `index.css`).
+  - Pre-flight harness initialization checks, live telemetry KPI deck, live state beacons (`InvestigationStateBadge`), `AnimatedScore` & `AnimatedNumber` with `data-settled` E2E verification, Fix First high-impact remediation panel, keyboard-accessible timeline screenshot lightbox modal, `CopyButton`, and full `prefers-reduced-motion` support.
+  - Added `frontend/e2e/visual-review.spec.ts` and `frontend/e2e/tsconfig.json`; ignored generated `visual_qa*` output folders in `.gitignore`.
+
+## Earlier History (v1.4 and prior)
+
+- **Version at prior snapshot:** v1.4 (`7b6055f`)
 
 **Validated vs. pending, explicitly:**
 

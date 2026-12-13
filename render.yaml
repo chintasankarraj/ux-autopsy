@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: ux-autopsy
+    runtime: docker
+    plan: standard
+    healthCheckPath: /api/health
+    disk:
+      name: ux-autopsy-data
+      mountPath: /data
+      sizeGB: 2
+    envVars:
+      - key: LLM_PROVIDER
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-1.5-flash
+      - key: UX_AUTOPSY_DATA_DIR
+        value: /data
+      - key: SCREENSHOTS_DIR
+        value: /data/screenshots
+      - key: MAX_CONCURRENT_SESSIONS
+        value: "2"
+      - key: MAX_QUEUED_SESSIONS
+        value: "10"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "15"
+      - key: ALLOW_PRIVATE_URLS
+        value: "false"
+      - key: BROWSER_HEADLESS
+        value: "true"

@@ -9,8 +9,9 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from backend.app.config import settings
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = settings.data_dir
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "ux_autopsy.db"
 
@@ -87,7 +88,10 @@ CREATE INDEX IF NOT EXISTS idx_friction_session ON friction_points(session_id);
 def _connect() -> sqlite3.Connection:
     global _conn
     if _conn is None:
-        _conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+        db_dir = settings.data_dir
+        db_dir.mkdir(parents=True, exist_ok=True)
+        db_file = db_dir / "ux_autopsy.db"
+        _conn = sqlite3.connect(str(db_file), check_same_thread=False)
         _conn.row_factory = sqlite3.Row
         _conn.execute("PRAGMA journal_mode=WAL")
     return _conn
@@ -169,6 +173,19 @@ def init_db() -> None:
         _ensure_column(conn, "analyses", "fallback", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "analyses", "fallback_reason", "TEXT")
         conn.commit()
+
+
+def recover_interrupted_sessions() -> int:
+    """Mark sessions left in pending/running from an abrupt process exit as failed."""
+    with _lock:
+        conn = _connect()
+        cur = conn.execute(
+            "UPDATE sessions SET status='failed', finished_at=?, error=? "
+            "WHERE status IN ('running', 'pending')",
+            (now_iso(), "Session interrupted by server restart."),
+        )
+        conn.commit()
+        return cur.rowcount
 
 
 def row_to_dict(row) -> dict | None:

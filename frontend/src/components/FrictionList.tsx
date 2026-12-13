@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Lightbulb, Link2, AlertTriangle } from "lucide-react";
+import { ChevronDown, Lightbulb, Link2, AlertTriangle, ShieldAlert } from "lucide-react";
 import type { FrictionPoint } from "../types";
 import { Card, EmptyState, SeverityBadge } from "./ui";
 
@@ -30,18 +30,22 @@ export default function FrictionList({ points }: FrictionListProps) {
       {points.map((p, index) => {
         const isOpen = openId === p.id;
         const whyPanelId = `friction-why-${p.id}`;
-
         const isHighSeverity = p.severity === "CRITICAL" || p.severity === "HIGH";
+        const isFixFirst = index === 0;
+        const delayMs = index * 70;
 
         return (
           <Card
             key={p.id}
-            className={`p-5 transition-colors ${
-              isHighSeverity ? "border-rose-500/30 bg-rose-950/10" : "border-slate-700/60"
+            style={{ animationDelay: `${delayMs}ms` }}
+            className={`p-5 transition-all duration-150 border backdrop-blur-md forensic-entry ${
+              isFixFirst ? "fix-first-panel " : ""
+            }${
+              isHighSeverity ? "border-rose-500/35 bg-rose-950/15" : "border-slate-800/80 bg-slate-900/50"
             }`}
           >
             <div className="flex gap-3.5 items-start">
-              <span className="text-xs font-mono text-slate-500 pt-1 select-none">
+              <span className="text-xs font-mono text-slate-500 pt-1 select-none font-bold">
                 #{String(index + 1).padStart(2, "0")}
               </span>
 
@@ -58,15 +62,17 @@ export default function FrictionList({ points }: FrictionListProps) {
 
                 {p.evidence && (
                   <div className="mt-3 text-sm leading-6 text-slate-300">
-                    <p className="m-0 font-medium text-slate-200">Recorded Evidence:</p>
-                    <p className="m-0 mt-1 text-slate-400 bg-slate-950/30 p-2.5 rounded-lg border border-slate-800 text-xs leading-relaxed font-mono">
+                    <p className="m-0 text-xs font-semibold text-slate-400 font-mono uppercase tracking-wider">
+                      Recorded Evidence
+                    </p>
+                    <p className="m-0 mt-1 text-slate-300 bg-slate-950/50 p-2.5 rounded-lg border border-slate-800 text-xs leading-relaxed font-mono">
                       {p.evidence}
                     </p>
                   </div>
                 )}
 
                 {p.affected_action && (
-                  <p className="mt-2.5 text-xs text-slate-400 flex items-center gap-1.5">
+                  <p className="mt-2.5 text-xs text-slate-400 flex items-center gap-1.5 font-mono">
                     <Link2 size={13} className="text-teal-400 shrink-0" aria-hidden="true" />
                     <span>
                       <strong className="text-slate-300">Affected Action:</strong> {p.affected_action}
@@ -104,11 +110,11 @@ export default function FrictionList({ points }: FrictionListProps) {
                     {isOpen && (
                       <div
                         id={whyPanelId}
-                        className="mt-2 rounded-lg border border-slate-700/60 bg-slate-950/50 p-4 text-xs space-y-2.5 text-slate-300 leading-relaxed"
+                        className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-xs space-y-2.5 text-slate-300 leading-relaxed"
                       >
                         {p.why.observed && (
                           <p className="m-0">
-                            <strong className="text-slate-200 uppercase tracking-wider text-[10px] block text-slate-400">
+                            <strong className="text-slate-400 uppercase tracking-wider text-[10px] block font-mono">
                               Observed Behavior
                             </strong>
                             {p.why.observed}
@@ -116,7 +122,7 @@ export default function FrictionList({ points }: FrictionListProps) {
                         )}
                         {p.why.possible_cause && (
                           <p className="m-0">
-                            <strong className="text-slate-200 uppercase tracking-wider text-[10px] block text-slate-400">
+                            <strong className="text-slate-400 uppercase tracking-wider text-[10px] block font-mono">
                               Possible Cause
                             </strong>
                             {p.why.possible_cause}
@@ -124,14 +130,14 @@ export default function FrictionList({ points }: FrictionListProps) {
                         )}
                         {p.why.likely_root_cause && (
                           <p className="m-0">
-                            <strong className="text-teal-300 uppercase tracking-wider text-[10px] block">
+                            <strong className="text-teal-300 uppercase tracking-wider text-[10px] block font-mono">
                               Likely Root Cause
                             </strong>
                             {p.why.likely_root_cause}
                           </p>
                         )}
                         {p.why.confidence != null && (
-                          <p className="m-0 pt-1 text-[11px] text-slate-500 border-t border-slate-800">
+                          <p className="m-0 pt-1 text-[11px] text-slate-500 border-t border-slate-800 font-mono">
                             Explanation confidence: {(p.why.confidence * 100).toFixed(0)}%
                           </p>
                         )}

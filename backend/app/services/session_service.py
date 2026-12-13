@@ -1,3 +1,4 @@
+import concurrent.futures
 import json
 import os
 import threading
@@ -13,6 +14,36 @@ STEPS = ["Initializing browser", "Loading website", "Understanding page",
          "Performing task", "Recording interactions", "Analyzing behavior",
          "Generating UX Autopsy"]
 _progress = {}
+_inflight_lock = threading.Lock()
+_inflight_count = 0
+_executor: concurrent.futures.ThreadPoolExecutor | None = None
+_executor_workers: int | None = None
+
+
+class SessionQueueFullError(RuntimeError):
+    """Raised when active + queued investigations exceed server capacity."""
+
+
+def _get_executor() -> concurrent.futures.ThreadPoolExecutor:
+    global _executor, _executor_workers
+    wanted = settings.max_concurrent_sessions
+    with _inflight_lock:
+        if _executor is None or _executor_workers != wanted:
+            _executor = concurrent.futures.ThreadPoolExecutor(
+                max_workers=wanted,
+                thread_name_prefix="ux-agent",
+            )
+            _executor_workers = wanted
+        return _executor
+
+
+def queue_stats() -> dict:
+    with _inflight_lock:
+        return {
+            "active_and_queued": _inflight_count,
+            "max_concurrent": settings.max_concurrent_sessions,
+            "max_queued": settings.max_queued_sessions,
+        }
 
 
 def get_progress(sid):
@@ -20,15 +51,38 @@ def get_progress(sid):
 
 
 def create_session(url, task, persona, custom):
+    global _inflight_count
+    capacity = settings.max_concurrent_sessions + settings.max_queued_sessions
+    with _inflight_lock:
+        if _inflight_count >= capacity:
+            raise SessionQueueFullError(
+                "Investigation queue is currently at capacity. Please try again in a moment."
+            )
+        _inflight_count += 1
+
     sid = new_id()
-    get_db().execute(
-        "INSERT INTO sessions (id,url,task,persona,custom_persona,status,started_at,provider) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        (sid, url, task, persona, custom, "pending", now_iso(), settings.resolved_provider),
-    )
-    get_db().commit()
-    threading.Thread(target=_run, args=(sid, url, task, persona, custom), daemon=True).start()
-    return sid
+    try:
+        get_db().execute(
+            "INSERT INTO sessions (id,url,task,persona,custom_persona,status,started_at,provider) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (sid, url, task, persona, custom, "pending", now_iso(), settings.resolved_provider),
+        )
+        get_db().commit()
+        _get_executor().submit(_run_guarded, sid, url, task, persona, custom)
+        return sid
+    except Exception:
+        with _inflight_lock:
+            _inflight_count = max(0, _inflight_count - 1)
+        raise
+
+
+def _run_guarded(sid, url, task, persona, custom):
+    global _inflight_count
+    try:
+        _run(sid, url, task, persona, custom)
+    finally:
+        with _inflight_lock:
+            _inflight_count = max(0, _inflight_count - 1)
 
 
 def retest(sid):
@@ -77,7 +131,7 @@ def _run(sid, url, task, persona, custom):
     db = get_db()
     db.execute("UPDATE sessions SET status='running' WHERE id=?", (sid,))
     db.commit()
-    os.makedirs("screenshots", exist_ok=True)
+    os.makedirs(settings.screenshots_dir, exist_ok=True)
     events = []
     start = time.time()
     persona_desc = (custom or "").strip() or PERSONAS.get(persona, persona)

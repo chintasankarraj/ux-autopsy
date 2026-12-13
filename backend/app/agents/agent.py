@@ -1,6 +1,7 @@
 import os, time
 from playwright.sync_api import sync_playwright, ViewportSize
 from backend.app.config import settings
+from backend.app.security import detect_bot_protection, validate_target_url
 from backend.app.browser.observer import observe, SELECTORS, OBSERVE_PROBE_TIMEOUT_MS
 from backend.app.browser.executor import execute
 from backend.app.providers.base import get_provider
@@ -56,18 +57,41 @@ def build_map(page):
 def run_agent(session_id, url, task, persona_desc, provider_name, on_event, persona_id="custom"):
     provider = get_provider(provider_name)
     summary = {"actions_count": 0, "pages_visited": 0, "completed": False,
-               "duration_ms": 0, "error": None, "abandoned": False, "abandon_reason": ""}
+               "duration_ms": 0, "error": None, "abandoned": False,
+               "abandon_reason": "", "blocked_by_target": False}
     history = []
-    os.makedirs("screenshots", exist_ok=True)
+    screenshots_dir = settings.screenshots_dir
+    os.makedirs(screenshots_dir, exist_ok=True)
     # Mobile User gets a real narrow viewport, not just a label — the demo
     # site's responsive layout genuinely renders (and hides) different
     # controls at this width, so any resulting friction is structural.
     viewport: ViewportSize = (
         {"width": 390, "height": 844} if persona_id == "mobile_user" else {"width": 1280, "height": 800}
     )
+    launch_args = ["--no-sandbox", "--disable-dev-shm-usage"] if os.name != "nt" else []
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=settings.headless)
+        browser = p.chromium.launch(headless=settings.headless, args=launch_args)
         page = browser.new_page(viewport=viewport)
+        if (
+            not url.startswith("data:")
+            and url != settings.demo_url
+            and not settings.allow_private_urls
+        ):
+            def _guard_navigation(route):
+                req = route.request
+                if req.is_navigation_request() and req.url.startswith(("http://", "https://")):
+                    ok, _ = validate_target_url(
+                        req.url,
+                        allow_private=False,
+                        allowed_exact_urls=(settings.demo_url,),
+                    )
+                    if not ok:
+                        route.abort("blockedbyclient")
+                        return
+                route.continue_()
+
+            page.route("**/*", _guard_navigation)
+
         navs, start = 0, time.time()
         t0 = time.time()
         completion_streak = 0
@@ -76,7 +100,7 @@ def run_agent(session_id, url, task, persona_desc, provider_name, on_event, pers
         last_action_dialogs = []
 
         def shot(name):
-            path = f"screenshots/{session_id}_{name}.png"
+            path = str(screenshots_dir / f"{session_id}_{name}.png")
             try:
                 page.screenshot(path=path)
                 return path
@@ -106,6 +130,20 @@ def run_agent(session_id, url, task, persona_desc, provider_name, on_event, pers
             obs = observe(page)
             emap = build_map(page)
             observe_ms = int((time.time() - observe_start) * 1000)
+
+            bot_block = detect_bot_protection(obs)
+            if bot_block:
+                summary["blocked_by_target"] = True
+                summary["duration_ms"] = int((time.time() - t0) * 1000)
+                on_event({
+                    "event_type": "TASK_FAILURE",
+                    "url": page.url,
+                    "element_text": obs.get("title") or "Security Gate",
+                    "reason": bot_block,
+                    "observe_ms": observe_ms,
+                    "screenshot_path": shot("blocked"),
+                })
+                break
             # A dialog is stronger evidence than a page-text keyword because
             # it only ever appears as a direct, synchronous side effect of
             # the single action that just ran (last_action_dialogs), not

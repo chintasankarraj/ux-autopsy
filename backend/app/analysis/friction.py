@@ -3,7 +3,7 @@ from collections import Counter
 
 WEIGHTS = {"repeated_action": 10, "backtrack": 8, "hesitation": 10, "error": 15,
            "dead_end": 12, "abandonment": 30, "excessive_actions": 12, "repeated_search": 10,
-           "task_failed": 20, "incorrect_click": 15}
+           "task_failed": 20, "access_blocked": 20, "incorrect_click": 15}
 HESITATION_MS = 6000
 # A click the agent itself made with confidence below this is a genuinely
 # shaky attempt, not just "not the very last click" — the latter would
@@ -187,10 +187,22 @@ def detect_friction(events, summary):
 
     failure = next((e for e in events if e["event_type"] == "TASK_FAILURE"), None)
     if failure and not summary.get("abandoned"):
-        add("task_failed", "Task could not be completed", "HIGH",
-            failure.get("reason") or "The agent gave up without finding a path to the goal.", "",
-            "Evidence suggests the critical path was not discoverable — review whether the "
-            "relevant controls were visible and clearly labeled for this task.")
+        reason_text = failure.get("reason") or "The agent gave up without finding a path to the goal."
+        is_blocked = bool(summary.get("blocked_by_target")) or any(
+            tok in reason_text.lower()
+            for tok in ("anti-bot", "cloudflare", "security gate", "captcha gate", "waf layer")
+        )
+        if is_blocked:
+            add("access_blocked", "Blocked by target site security gate", "HIGH",
+                reason_text,
+                failure.get("element_text") or "Security Gate",
+                "Target site blocks automated headless Chromium (WAF/anti-bot). "
+                "Test an allowlisted staging URL or an unprotected domain.")
+        else:
+            add("task_failed", "Task could not be completed", "HIGH",
+                reason_text, "",
+                "Evidence suggests the critical path was not discoverable — review whether the "
+                "relevant controls were visible and clearly labeled for this task.")
     if summary.get("abandoned"):
         add("abandonment", "Task abandoned", "CRITICAL",
             summary.get("abandon_reason", "Gave up before completing the task."), "",

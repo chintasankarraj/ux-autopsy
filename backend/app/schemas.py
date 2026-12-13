@@ -44,12 +44,29 @@ class SessionCreate(BaseModel):
     persona: str
     custom_persona: Optional[str] = None
 
+    @field_validator("url")
+    @classmethod
+    def _url_len(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 2048:
+            raise ValueError("URL must be between 1 and 2048 characters.")
+        return v
+
     @field_validator("task")
     @classmethod
     def _task_len(cls, v: str) -> str:
         v = v.strip()
         if len(v) < 5:
             raise ValueError("Task must be at least 5 characters.")
+        if len(v) > 500:
+            raise ValueError("Task must be 500 characters or fewer.")
+        return v
+
+    @field_validator("custom_persona")
+    @classmethod
+    def _custom_len(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and len(v.strip()) > 1000:
+            raise ValueError("Custom persona description must be 1000 characters or fewer.")
         return v
 
     @field_validator("persona")

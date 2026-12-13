@@ -74,5 +74,43 @@ class Settings:
         port = os.getenv("PORT", "8000")
         return os.getenv("DEMO_SITE_URL", f"http://localhost:{port}/api/demo-site/")
 
+    @property
+    def data_dir(self) -> Path:
+        raw = os.getenv("UX_AUTOPSY_DATA_DIR", "").strip()
+        return Path(raw) if raw else (BACKEND_DIR / "data")
+
+    @property
+    def screenshots_dir(self) -> Path:
+        raw = os.getenv("SCREENSHOTS_DIR", "").strip()
+        return Path(raw) if raw else Path("screenshots")
+
+    @property
+    def frontend_dist_dir(self) -> Path:
+        raw = os.getenv("FRONTEND_DIST_DIR", "").strip()
+        return Path(raw) if raw else (BACKEND_DIR.parent / "frontend" / "dist")
+
+    @property
+    def max_concurrent_sessions(self) -> int:
+        return max(1, int(os.getenv("MAX_CONCURRENT_SESSIONS", "2")))
+
+    @property
+    def max_queued_sessions(self) -> int:
+        return max(1, int(os.getenv("MAX_QUEUED_SESSIONS", "10")))
+
+    @property
+    def rate_limit_per_minute(self) -> int:
+        return max(0, int(os.getenv("RATE_LIMIT_PER_MINUTE", "15")))
+
+    @property
+    def allow_private_urls(self) -> bool:
+        return _bool("ALLOW_PRIVATE_URLS", default=False)
+
+    @property
+    def cors_origins(self) -> list[str]:
+        raw = os.getenv("CORS_ORIGINS", "*").strip()
+        if not raw or raw == "*":
+            return ["*"]
+        return [o.strip() for o in raw.split(",") if o.strip()]
+
 
 settings = Settings()

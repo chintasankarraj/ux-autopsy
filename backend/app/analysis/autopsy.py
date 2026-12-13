@@ -10,7 +10,7 @@ def run_autopsy(events, summary):
     provider = get_provider(settings.resolved_provider)
     s = {k: summary.get(k) for k in (
         "completed", "actions_count", "pages_visited", "duration_ms",
-        "persona_id", "persona_display", "task",
+        "persona_id", "persona_display", "task", "blocked_by_target",
     )}
     ai = provider.autopsy(s, fps, score)
 

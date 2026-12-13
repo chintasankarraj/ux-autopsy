@@ -17,6 +17,7 @@ SIGNAL_OBSERVED_PHRASES = {
     "abandonment": "gave up before completing the task",
     "excessive_actions": "needed an unusually high number of actions",
     "task_failed": "was unable to complete the task",
+    "access_blocked": "was blocked by the target site's anti-bot security gate",
 }
 
 
@@ -40,8 +41,14 @@ class MockProvider(LLMProvider):
         ]
         if fps:
             w = fps[0]
-            parts.append(f"The dominant friction signal was '{w['title']}' ({w['severity']}). "
-                         "Evidence suggests an interface-design problem rather than user error.")
+            if w.get("signal") == "access_blocked" or summary.get("blocked_by_target"):
+                parts.append(
+                    f"The session hit '{w['title']}' ({w['severity']}), preventing application UI "
+                    "from loading in headless Chromium."
+                )
+            else:
+                parts.append(f"The dominant friction signal was '{w['title']}' ({w['severity']}). "
+                             "Evidence suggests an interface-design problem rather than user error.")
         else:
             parts.append("No significant friction signals were detected; the journey appears efficient.")
         parts.append("Generated in demo mode from deterministic heuristics — hypotheses should be "
@@ -51,15 +58,26 @@ class MockProvider(LLMProvider):
             roots = []
             for f in fps:
                 phrase = SIGNAL_OBSERVED_PHRASES.get(f["signal"], "ran into friction")
-                roots.append({
-                    "observed": f"The {persona_display} {phrase} ({f['evidence']}).",
-                    "possible_cause": f"Possible cause: the expected control or information at "
-                                      f"'{f.get('affected_action') or 'this step'}' was not clearly discoverable.",
-                    "likely_root_cause": "Evidence suggests a discoverability or labeling issue, "
-                                         "not a task-understanding issue.",
-                    "recommendation": f["recommendation"],
-                    "confidence": round(f.get("confidence", 0.6), 2),
-                })
+                if f.get("signal") == "access_blocked":
+                    roots.append({
+                        "observed": f"The {persona_display} {phrase} ({f['evidence']}).",
+                        "possible_cause": "Possible cause: third-party WAF/anti-bot protection (such as Cloudflare) "
+                                          "rejected automated headless browser requests.",
+                        "likely_root_cause": "Likely cause: infrastructure/bot-mitigation block rather than "
+                                             "an in-page UI usability defect.",
+                        "recommendation": f["recommendation"],
+                        "confidence": round(f.get("confidence", 0.9), 2),
+                    })
+                else:
+                    roots.append({
+                        "observed": f"The {persona_display} {phrase} ({f['evidence']}).",
+                        "possible_cause": f"Possible cause: the expected control or information at "
+                                          f"'{f.get('affected_action') or 'this step'}' was not clearly discoverable.",
+                        "likely_root_cause": "Evidence suggests a discoverability or labeling issue, "
+                                             "not a task-understanding issue.",
+                        "recommendation": f["recommendation"],
+                        "confidence": round(f.get("confidence", 0.6), 2),
+                    })
         else:
             roots = [{
                 "observed": f"The {persona_display} completed the task with few missteps.",
